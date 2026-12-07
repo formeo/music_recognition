@@ -120,7 +120,7 @@ music-recognize PATH [options]
 | `--delete-source` | off | With `--convert`: delete the source file after a successful conversion. |
 | `-c`, `--concurrent N` | `5` | Maximum number of simultaneous Shazam requests. |
 | `--delay SEC` | `0.5` | Pause after each request, per concurrent slot. |
-| `-n`, `--dry-run` | off | Preview changes without modifying files. |
+| `-n`, `--dry-run` | off | Report planned changes without modifying files. |
 | `-v`, `--verbose` | off | Debug logging and per-file results. |
 | `-q`, `--quiet` | off | Warnings and errors only. |
 | `--version` | — | Print the version and exit. |

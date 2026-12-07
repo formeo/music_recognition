@@ -555,7 +555,7 @@ class MusicRecognizer:
         
         Args:
             source_dir: Source directory path
-            output_dir: Output directory for organized files
+            output_dir: Output directory (for organizing)
             write_tags: Write ID3 tags after recognition
             rename: Rename files based on metadata
             rename_template: Template for new filenames
