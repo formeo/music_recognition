@@ -199,65 +199,68 @@ async def main_async(args: argparse.Namespace) -> int:
     print()
     
     # Process
-    if path.is_file():
-        # Single file
-        result = await recognizer.process_file(
-            file_path=str(path),
-            output_dir=output_dir,
-            write_tags=args.write_tags,
-            rename=args.rename,
-            rename_template=args.template,
-            organize=args.organize,
-            overwrite_tags=args.overwrite,
-            skip_recognized=not args.force,
-            dry_run=args.dry_run,
-        )
-        
-        print_result(result, verbose=args.verbose)
-        
-        if result.status == "success":
-            if result.final_path != result.original_path:
-                print(f"  → {result.final_path}")
-            return 0
-        return 1
-    
-    else:
-        # Directory
-        callback = progress_callback if not args.quiet and not args.verbose else None
-        
-        stats = await recognizer.process_directory(
-            source_dir=str(path),
-            output_dir=output_dir,
-            write_tags=args.write_tags,
-            rename=args.rename,
-            rename_template=args.template,
-            organize=args.organize,
-            overwrite_tags=args.overwrite,
-            skip_recognized=not args.force,
-            convert_formats=args.convert,
-            delete_source=args.delete_source,
-            dry_run=args.dry_run,
-            progress_callback=callback,
-        )
-        
-        # Print detailed results if verbose
-        if args.verbose:
-            print("\nResults:")
-            for result in stats.results:
-                print_result(result, verbose=True)
-        
-        # Print statistics
-        if not args.quiet:
-            print_stats(stats)
-        
-        # Export report
-        if report_file:
-            if report_file.endswith('.json'):
-                export_json(stats, report_file)
-            elif report_file.endswith('.csv'):
-                export_csv(stats, report_file)
-        
-        return 0 if stats.failed == 0 else 1
+    try:
+        if path.is_file():
+            # Single file
+            result = await recognizer.process_file(
+                file_path=str(path),
+                output_dir=output_dir,
+                write_tags=args.write_tags,
+                rename=args.rename,
+                rename_template=args.template,
+                organize=args.organize,
+                overwrite_tags=args.overwrite,
+                skip_recognized=not args.force,
+                dry_run=args.dry_run,
+            )
+
+            print_result(result, verbose=args.verbose)
+
+            if result.status == "success":
+                if result.final_path != result.original_path:
+                    print(f"  → {result.final_path}")
+                return 0
+            return 1
+
+        else:
+            # Directory
+            callback = progress_callback if not args.quiet and not args.verbose else None
+
+            stats = await recognizer.process_directory(
+                source_dir=str(path),
+                output_dir=output_dir,
+                write_tags=args.write_tags,
+                rename=args.rename,
+                rename_template=args.template,
+                organize=args.organize,
+                overwrite_tags=args.overwrite,
+                skip_recognized=not args.force,
+                convert_formats=args.convert,
+                delete_source=args.delete_source,
+                dry_run=args.dry_run,
+                progress_callback=callback,
+            )
+
+            # Print detailed results if verbose
+            if args.verbose:
+                print("\nResults:")
+                for result in stats.results:
+                    print_result(result, verbose=True)
+
+            # Print statistics
+            if not args.quiet:
+                print_stats(stats)
+
+            # Export report
+            if report_file:
+                if report_file.endswith('.json'):
+                    export_json(stats, report_file)
+                elif report_file.endswith('.csv'):
+                    export_csv(stats, report_file)
+
+            return 0 if stats.failed == 0 else 1
+    finally:
+        await recognizer.close()
 
 
 def main():
