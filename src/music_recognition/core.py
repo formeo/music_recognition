@@ -80,7 +80,7 @@ class ProcessingStats:
         return (datetime.now() - self.start_time).total_seconds()
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert dictionary for JSON export."""
+        """Convert to dictionary for JSON export."""
         return {
             "total": self.total,
             "processed": self.processed,
@@ -392,8 +392,8 @@ class MusicRecognizer:
         Convert audio file to MP3 format.
         
         Args:
-            file_path: Path to the audio file
-            remove_source: Whether to delete the source file after conversion
+            file_path: Path to source file
+            remove_source: Delete source file after conversion
             bitrate: Output bitrate
             
         Returns:
@@ -410,7 +410,7 @@ class MusicRecognizer:
             new_path = self.uniquify(new_path)
 
             audio.export(new_path, format="mp3", bitrate=bitrate)
-            logger.info(f"Converted: {file_path} -> {new_path}")
+            logger.info(f"Converted: {new_path}")
 
             if remove_source and os.path.exists(new_path):
                 os.remove(file_path)
@@ -557,7 +557,7 @@ class MusicRecognizer:
             source_dir: Source directory path
             output_dir: Output directory for organized files
             write_tags: Write ID3 tags after recognition
-            rename: Rename file based on metadata
+            rename: Rename files based on metadata
             rename_template: Template for new filenames
             organize: Organize into Artist/Album folders
             overwrite_tags: Overwrite existing tags
