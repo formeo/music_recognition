@@ -41,7 +41,7 @@ Typical use: a large collection of files named `Track01.mp3`, vinyl rips, or any
 ## Requirements
 
 - Python 3.10 or later.
-- FFmpeg. Required to recognize M4A, Opus, AAC and WMA files and for `--convert`. MP3, FLAC, OGG and WAV are recognized without it, but installing FFmpeg is recommended.
+- FFmpeg. Required only for `--convert`; recognition is handled by ShazamIO without FFmpeg.
 
 ```bash
 # Debian / Ubuntu
@@ -93,7 +93,7 @@ For each supported file found recursively under the given path:
 
 1. **Skip check.** A file whose tags already contain a title and an artist is skipped. `--force` disables this check.
 2. **Conversion** (only with `--convert`). Non-MP3 files are converted to MP3 at 320 kbit/s next to the source. The source is kept unless `--delete-source` is given.
-3. **Recognition.** The file is sent to Shazam. Failed requests are retried twice with a growing delay.
+3. **Recognition.** The file is sent to Shazam. ShazamIO retries HTTP 429 and 5xx with exponential backoff. Other failed requests are retried twice with a growing delay. A persistent 429 is reported as `Shazam rate limit (429)`.
 4. **Tagging.** Tags are written unless `--no-tag` is given. Existing tags are left unchanged unless `--overwrite` is given.
 5. **Renaming and moving.** With `--rename`, the file name is built from the template. With `-o DIR`, the file is moved to `DIR`, or with `--organize` to `DIR/<Artist>/<Album>/` (`DIR/<Artist>/` when the album is unknown). If the target name is taken by another file, a suffix ` (1)`, ` (2)`, … is added. A file that is already at its target path is not touched.
 
@@ -120,7 +120,7 @@ music-recognize PATH [options]
 | `--delete-source` | off | With `--convert`: delete the source file after a successful conversion. |
 | `-c`, `--concurrent N` | `5` | Maximum number of simultaneous Shazam requests. |
 | `--delay SEC` | `0.5` | Pause after each request, per concurrent slot. |
-| `-n`, `--dry-run` | off | Report planned changes without modifying files. |
+| `-n`, `--dry-run` | off | Preview changes without modifying files. |
 | `-v`, `--verbose` | off | Debug logging and per-file results. |
 | `-q`, `--quiet` | off | Warnings and errors only. |
 | `--version` | — | Print the version and exit. |
@@ -144,16 +144,16 @@ music-recognize PATH [options]
 
 ## Supported formats
 
-| Format | Recognition | Tags | Needs FFmpeg |
-|---|---|---|---|
-| MP3 | yes | ID3 | no |
-| FLAC | yes | Vorbis comments | no |
-| OGG Vorbis | yes | Vorbis comments | no |
-| Opus | yes | Vorbis comments | yes |
-| M4A | yes | MP4 atoms | yes |
-| WAV | yes | not written | no |
-| AAC | yes | not written | yes |
-| WMA | yes | not written | yes |
+| Format | Recognition | Tags |
+|---|---|---|
+| MP3 | yes | ID3 |
+| FLAC | yes | Vorbis comments |
+| OGG Vorbis | yes | Vorbis comments |
+| Opus | yes | Vorbis comments |
+| M4A | yes | MP4 atoms |
+| WAV | yes | not written |
+| AAC | yes | not written |
+| WMA | yes | not written |
 
 Files whose tags are not written are still recognized, renamed and moved. Use `--convert` if MP3 output with tags is preferred.
 
@@ -176,38 +176,38 @@ from music_recognition import MusicRecognizer
 
 
 async def main() -> None:
-    recognizer = MusicRecognizer(
+    async with MusicRecognizer(
         max_concurrent=5,             # simultaneous Shazam requests
         delay_between_requests=0.5,   # pause after each request, per slot
-        retry_attempts=2,             # retries after the first attempt
+        retry_attempts=2,             # retries after the first attempt, except 429
         use_cache=True,
         cache_path=None,              # default: ~/.music_recognition/cache.db
-    )
+    ) as recognizer:
+        stats = await recognizer.process_directory(
+            source_dir="/music/unsorted",
+            output_dir="/music/sorted",
+            write_tags=True,
+            rename=True,
+            rename_template="{artist} - {title}",
+            organize=True,
+            overwrite_tags=False,
+            skip_recognized=True,
+            convert_formats=False,
+            delete_source=False,
+            dry_run=False,
+            progress_callback=lambda done, total, result: print(f"{done}/{total} {result.status}"),
+        )
 
-    stats = await recognizer.process_directory(
-        source_dir="/music/unsorted",
-        output_dir="/music/sorted",
-        write_tags=True,
-        rename=True,
-        rename_template="{artist} - {title}",
-        organize=True,
-        overwrite_tags=False,
-        skip_recognized=True,
-        convert_formats=False,
-        delete_source=False,
-        dry_run=False,
-        progress_callback=lambda done, total, result: print(f"{done}/{total} {result.status}"),
-    )
-
-    print(f"{stats.recognized}/{stats.processed} recognized, {stats.failed} failed")
+        print(f"{stats.recognized}/{stats.processed} recognized, {stats.failed} failed")
 
 
 asyncio.run(main())
 ```
 
 - `process_file(file_path, ...)` processes a single file with the same options, except conversion. It returns a `ProcessingResult`.
-- `recognize_file(file_path)` only recognizes a file and returns a `TrackInfo`.
+- `recognize_file(file_path)` only recognizes a file and returns a `TrackInfo`. An unrecognized track returns an empty `TrackInfo`; exhausted request failures raise their original exception, including `shazamio.RateLimited` for 429.
 - `recognize_and_tag(path, rename=False, organize=False, output_dir=None)` is a shortcut for a file or a directory with default settings.
+- Use `async with MusicRecognizer(...)` or call `await close()` to release ShazamIO's HTTP client. The CLI and `recognize_and_tag()` do this automatically.
 
 `ProcessingStats` exposes `total`, `processed`, `recognized`, `failed`, `skipped`, `success_rate`, `duration_seconds`, `results` and `to_dict()`.
 
