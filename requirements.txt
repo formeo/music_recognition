@@ -1,6 +1,6 @@
 # Music Recognition dependencies
 # Core
-shazamio>=0.7.0
+shazamio>=0.9.0,<0.10.0
 mutagen>=1.47.0
 pydub>=0.25.1
 audioop-lts>=0.2.1; python_version >= "3.13"
