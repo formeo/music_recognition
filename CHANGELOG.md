@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-07
 
 ### Changed
 - Require ShazamIO 0.9.x and use its current recognition endpoints and 12-second fingerprint window.
