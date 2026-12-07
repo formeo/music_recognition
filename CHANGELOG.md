@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Require ShazamIO 0.9.x and use its current recognition endpoints and 12-second fingerprint window.
+- ShazamIO provides exponential retries for HTTP 429 and 5xx. The outer loop no longer retries 429, so those attempts are not multiplied; `retry_attempts` still applies to other failures.
+- Recognition failures now retain their original error; a persistent 429 is reported as `Shazam rate limit (429)` instead of `Could not recognize`.
+- `MusicRecognizer` is an async context manager and has `close()`. The CLI and `recognize_and_tag()` close ShazamIO's HTTP client automatically.
+- Recognition no longer requires FFmpeg; it is still required for `--convert`.
+
 ## 1.3.0
 
 ### Added

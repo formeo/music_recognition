@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from shazamio import RateLimited
 
 from music_recognition import MusicRecognizer, TrackInfo, ProcessingStats
 
@@ -303,14 +304,48 @@ class TestAsyncRecognition:
     async def test_recognize_file_all_retries_fail(self, recognizer):
         """Test behavior when all retries fail."""
         recognizer.retry_attempts = 1
-        
+
         with patch.object(recognizer.shazam, 'recognize', new_callable=AsyncMock) as mock:
             mock.side_effect = Exception("API Error")
-            
-            info = await recognizer.recognize_file("test.mp3")
-            
-            assert info.is_recognized is False
+
+            with pytest.raises(Exception, match="API Error"):
+                await recognizer.recognize_file("test.mp3")
+
             assert mock.call_count == 2  # Initial + 1 retry
+
+    @pytest.mark.asyncio
+    async def test_rate_limit_is_not_retried_by_outer_loop(self, recognizer):
+        """ShazamIO owns 429 retries; the application must not multiply them."""
+        with patch.object(recognizer.shazam, 'recognize', new_callable=AsyncMock) as mock:
+            mock.side_effect = RateLimited("Too many requests")
+
+            with pytest.raises(RateLimited, match="Too many requests"):
+                await recognizer.recognize_file("test.mp3")
+
+            assert mock.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_process_file_reports_rate_limit(self, recognizer):
+        """A throttled file is distinguishable from an unrecognized track."""
+        with patch.object(recognizer.shazam, 'recognize', new_callable=AsyncMock) as mock:
+            mock.side_effect = RateLimited("Too many requests")
+
+            result = await recognizer.process_file("test.mp3")
+
+            assert result.status == "failed"
+            assert "Shazam rate limit (429)" in result.error
+            assert "Too many requests" in result.error
+            assert mock.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_context_manager_closes_shazam(self, recognizer):
+        """The async API closes ShazamIO's HTTP session."""
+        recognizer.shazam = AsyncMock()
+
+        async with recognizer:
+            pass
+
+        recognizer.shazam.close.assert_awaited_once()
 
 
 # ============================================================

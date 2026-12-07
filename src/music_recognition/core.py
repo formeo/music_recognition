@@ -22,7 +22,7 @@ from typing import Optional, List, Dict, Any
 
 import mutagen
 from pydub import AudioSegment
-from shazamio import Shazam
+from shazamio import RateLimited, Shazam
 
 try:
     __version__ = version("music-recognition-tool")
@@ -131,13 +131,23 @@ class MusicRecognizer:
         Args:
             max_concurrent: Maximum concurrent Shazam requests
             delay_between_requests: Delay between requests in seconds
-            retry_attempts: Number of retry attempts on failure
+            retry_attempts: Retry attempts for failures other than HTTP 429
         """
         self.shazam = Shazam()
         self.semaphore = asyncio.Semaphore(max_concurrent)
         self.delay = delay_between_requests
         self.retry_attempts = retry_attempts
         self.cache = RecognitionCache(cache_path) if use_cache else None
+
+    async def close(self) -> None:
+        """Close the HTTP client owned by ShazamIO."""
+        await self.shazam.close()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback):
+        await self.close()
 
     # ==================== Recognition ====================
 
@@ -178,13 +188,17 @@ class MusicRecognizer:
 
                     return self._parse_shazam_response(result)
 
+                except RateLimited:
+                    # ShazamIO already retried 429 with exponential backoff.
+                    # Another retry loop here would multiply those attempts.
+                    raise
                 except Exception as e:
                     logger.warning(f"Recognition attempt {attempt + 1} failed for {file_path}: {e}")
                     if attempt < self.retry_attempts:
-                        await asyncio.sleep(1.0 * (attempt + 1))  # Exponential backoff
+                        await asyncio.sleep(1.0 * (attempt + 1))
                     else:
                         logger.error(f"All recognition attempts failed for {file_path}")
-                        return TrackInfo()
+                        raise
 
         return TrackInfo()
 
@@ -508,6 +522,11 @@ class MusicRecognizer:
             result.status = "success"
             result.final_path = current_path
 
+        except RateLimited as e:
+            logger.error(f"Shazam rate limit for {file_path}: {e}")
+            result.status = "failed"
+            result.error = f"Shazam rate limit (429): {e}"
+            result.final_path = file_path
         except Exception as e:
             logger.error(f"Error processing {file_path}: {e}")
             result.status = "failed"
@@ -649,29 +668,28 @@ async def recognize_and_tag(
         organize: Organize into Artist/Album folders
         output_dir: Output directory for organized files
     """
-    recognizer = MusicRecognizer()
-
-    if os.path.isfile(path):
-        result = await recognizer.process_file(
-            file_path=path,
-            output_dir=output_dir,
-            rename=rename,
-            organize=organize,
-        )
-        stats = ProcessingStats(total=1, processed=1)
-        stats.results.append(result)
-        if result.status == "success":
-            stats.recognized = 1
-        elif result.status == "failed":
-            stats.failed = 1
-        return stats
-    else:
-        return await recognizer.process_directory(
-            source_dir=path,
-            output_dir=output_dir,
-            rename=rename,
-            organize=organize,
-        )
+    async with MusicRecognizer() as recognizer:
+        if os.path.isfile(path):
+            result = await recognizer.process_file(
+                file_path=path,
+                output_dir=output_dir,
+                rename=rename,
+                organize=organize,
+            )
+            stats = ProcessingStats(total=1, processed=1)
+            stats.results.append(result)
+            if result.status == "success":
+                stats.recognized = 1
+            elif result.status == "failed":
+                stats.failed = 1
+            return stats
+        else:
+            return await recognizer.process_directory(
+                source_dir=path,
+                output_dir=output_dir,
+                rename=rename,
+                organize=organize,
+            )
 
 
 def setup_logging(level: int = logging.INFO, log_file: Optional[str] = None):
