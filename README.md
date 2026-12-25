@@ -21,6 +21,7 @@ Typical use: a large collection of files named `Track01.mp3`, vinyl rips, or any
 - [Supported formats](#supported-formats)
 - [Reports](#reports)
 - [Python API](#python-api)
+- [MCP server](#mcp-server)
 - [Safety](#safety)
 - [Limitations](#limitations)
 - [Development](#development)
@@ -210,6 +211,42 @@ asyncio.run(main())
 - Use `async with MusicRecognizer(...)` or call `await close()` to release ShazamIO's HTTP client. The CLI and `recognize_and_tag()` do this automatically.
 
 `ProcessingStats` exposes `total`, `processed`, `recognized`, `failed`, `skipped`, `success_rate`, `duration_seconds`, `results` and `to_dict()`.
+
+## MCP server
+
+The optional local MCP server exposes the package to MCP clients over stdio. It requires Python 3.11 or later; the CLI and Python API still support Python 3.10.
+
+```bash
+pip install "music-recognition-tool[mcp]"
+```
+
+Set `MUSIC_RECOGNITION_ROOT` to the only directory the server may access. Both source paths and `output_dir` are resolved and checked against this root, including symbolic links. Paths in tool arguments can be absolute or relative to the root. The recognition cache is stored inside the root at `.music_recognition/cache.db`, not in the user's home directory.
+
+Example MCP client configuration (use the full path to the installed command):
+
+```json
+{
+  "mcpServers": {
+    "music-recognition": {
+      "command": "/path/to/venv/bin/music-recognition-mcp",
+      "env": {
+        "MUSIC_RECOGNITION_ROOT": "/home/user/Music"
+      }
+    }
+  }
+}
+```
+
+The server provides four tools:
+
+| Tool | Purpose | Changes files |
+|---|---|---|
+| `read_music_tags` | Read existing tags without a Shazam request | no |
+| `recognize_music` | Recognize one file without processing it | no |
+| `preview_music_processing` | Preview tagging, renaming and moving with `dry_run=True` | no |
+| `apply_music_processing` | Apply processing after reviewing the preview | only with `confirm=True` |
+
+The MCP server does not expose conversion or source deletion. It runs locally over stdio and does not open an HTTP port. Recognition still sends audio fingerprints to Shazam and is subject to its rate limits.
 
 ## Safety
 

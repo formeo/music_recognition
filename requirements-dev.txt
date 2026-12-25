@@ -14,3 +14,6 @@ flake8>=6.0.0
 # Build
 build>=1.0.0
 twine>=4.0.0
+
+# MCP server (Python 3.11+)
+mcp>=2.4,<3; python_version >= "3.11"
