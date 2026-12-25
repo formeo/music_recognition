@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
+from mcp.server import MCPServer  # pylint: disable=import-error
+from mcp.types import ToolAnnotations  # pylint: disable=import-error
 
 from .core import MusicRecognizer, __version__
 
