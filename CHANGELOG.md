@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 — 2026-12-28
 
 ### Added
 - Local stdio MCP server with tools to read tags, recognize a file, preview processing and apply confirmed changes. Access is limited to `MUSIC_RECOGNITION_ROOT`; conversion and source deletion are not exposed.
